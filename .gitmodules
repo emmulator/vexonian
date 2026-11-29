@@ -1,0 +1,4 @@
+[submodule "third_party/uvmc2-starter-kit"]
+	path = third_party/uvmc2-starter-kit
+	url = https://github.com/tullulah/uvmc2-starter-kit.git
+	ignore = untracked

@@ -1,0 +1,1 @@
+{ "plugin": { "name": "vexplay", "description": "Vexonian phase 0: plays Bosconian from a script of timed inputs", "version": "0.1", "author": "John Emmer", "type": "plugin", "start": "false" } }

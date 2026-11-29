@@ -1,0 +1,13 @@
+{
+  "_about": "Scripted run for vexplay: frames are MAME screen frame numbers; a step presses its inputs on frames from..to (inclusive). 'pulse': N presses only when frame % N < N/2. Inputs: coin, start, fire, up, down, left, right. Coins are only accepted once the attract sequence is ready (frame ~3000).",
+  "steps": [
+    {"from": 3000, "to": 3009, "press": ["coin"]},
+    {"from": 3200, "to": 3209, "press": ["start"]},
+    {"from": 3300, "to": 99999, "press": ["up"]},
+    {"from": 3300, "to": 99999, "press": ["fire"], "pulse": 16},
+    {"from": 3600, "to": 3899, "press": ["right"]},
+    {"from": 4200, "to": 4499, "press": ["right"]},
+    {"from": 4800, "to": 5099, "press": ["right"]},
+    {"from": 5400, "to": 5699, "press": ["right"]}
+  ]
+}

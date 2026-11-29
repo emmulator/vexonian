@@ -1,0 +1,1 @@
+{ "plugin": { "name": "vexprobe", "description": "Vexonian phase 0 probe", "version": "0.1", "author": "John Emmer", "type": "plugin", "start": "false" } }

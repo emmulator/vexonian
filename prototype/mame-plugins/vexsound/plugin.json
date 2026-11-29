@@ -1,0 +1,1 @@
+{ "plugin": { "name": "vexsound", "description": "Vexonian phase 0: logs Bosconian's WSG registers per frame and the 54xx/52xx commands", "version": "0.1", "author": "John Emmer", "type": "plugin", "start": "false" } }

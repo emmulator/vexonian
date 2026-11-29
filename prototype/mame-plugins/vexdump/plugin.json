@@ -1,0 +1,1 @@
+{ "plugin": { "name": "vexdump", "description": "Vexonian phase 0: dumps Bosconian video state and snapshots for chosen frames", "version": "0.1", "author": "John Emmer", "type": "plugin", "start": "false" } }

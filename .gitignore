@@ -1,0 +1,12 @@
+# arcade romsets are copyrighted: never commit them
+/roms/*.zip
+/local/
+/build*/
+/dist/
+*.log
+.claude/
+__pycache__/
+*.pyc
+prototype/bench/*/build*/
+cart/build*/
+.idea

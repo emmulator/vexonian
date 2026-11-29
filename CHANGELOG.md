@@ -1,0 +1,23 @@
+# Changelog
+
+## 1.0.0 (2026-11-29)
+
+The first release: Bosconian's arcade program on the Vectrex, for the UVMC2 cartridge.
+
+- The arcade board emulated on the cartridge: three Z80s (Neil Bradley's MZ80, from the UVMC2 kit), the Namco
+  06xx, 50xx, 51xx custom chips, the starfield generator and the video hardware, running the player's own
+  `bosco1` romset unchanged.
+- New vector art for everything on screen: the ship, enemies, formations, stations, asteroids, mines,
+  explosions, the radar and the score panel, drawn from the arcade's video memory each frame.
+- Two layouts: SCREEN VERTICAL (the Vectrex upright, the panel below the playfield) and SCREEN HORIZONTAL (the
+  Vectrex on its side, laid out as on the arcade monitor).
+- Two sound paths in one image: SOUND JACK (the arcade's three-voice tunes, the 54xx noise chip's own program
+  from the player's `namco54.zip` or a model of it, and the 52xx speech, at 32 kHz on the cartridge's audio jack)
+  and SOUND VECTREX (arranged for the Vectrex's sound chip, speech as samples).
+- 50 Hz at the arcade's full speed at the cartridge's stock 150 MHz, in both sound modes.
+- The five best scores saved on the SD card.
+- Title and credits pages; the UVMC2 kit's OPTIONS, CONTROLS and CALIBRATE screens, with the picture's size and
+  position adjustable per game (STAGE, kit v1.4.19).
+- `tools/check_roms.py`: checks a romset by CRC and packs a complete `bosco1.zip` from a split MAME set.
+
+Built with the UVMC2 starter kit v1.4.19.

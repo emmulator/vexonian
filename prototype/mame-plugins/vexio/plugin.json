@@ -1,0 +1,1 @@
+{ "plugin": { "name": "vexio", "description": "Vexonian phase 1: reference traces of Bosconian's custom-chip traffic, inputs and shared RAM", "version": "0.1", "author": "John Emmer", "type": "plugin", "start": "false" } }
