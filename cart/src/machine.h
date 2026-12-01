@@ -57,6 +57,11 @@ void machine_run_frame(uint8_t in0, uint8_t in1);
 const uint8_t *machine_shared(void);
 /* the same buffer, writable (the high-score table is restored into it) */
 uint8_t *machine_ram(void);
+/* The 50xx score chip keeps the high score itself: the program sets it once, to the ROM's 20000 (command $50 at
+ * start-up), and from then on the chip raises it and flags "new high score", which is what makes the HI-SCORE
+ * display follow the player. A table restored from the card has to reach the chip too, or the display stops
+ * matching 1ST as soon as a game passes 20000 (console 2026-11-30). bcd: 6 BCD digits. */
+void machine_set_high_score(uint32_t bcd);
 void machine_run_partial(uint64_t t);   /* run toward cycle t inside the current frame (quantum grid) */
 uint64_t machine_frame_end(void);       /* the cycle at which the current frame completes */
 #endif

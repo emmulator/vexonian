@@ -467,6 +467,12 @@ void machine_run_frame(uint8_t in0, uint8_t in1)
     c50xx_frame(&c50[0]); c50xx_frame(&c50[1]);
 }
 
+void machine_set_high_score(uint32_t bcd)
+{
+    for (int i = 0; i < 2; i++)
+        if (c50[i].high) c50[i].high = bcd;      /* only the chip the program gave a high score to */
+}
+
 /* Part of a frame, for spreading the emulation evenly over Vectrex frames (main.c). Stops on the scheduler's
  * quantum grid -- a frame is exactly 99 quanta, so the grid is fixed in absolute time -- and never past the
  * current frame's end: the slices run are exactly those machine_run_frame would run. */

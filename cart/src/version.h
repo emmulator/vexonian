@@ -2,6 +2,6 @@
 #ifndef VEX_VERSION_H
 #define VEX_VERSION_H
 
-#define VEX_VERSION "1.0.0"
+#define VEX_VERSION "1.0.1"
 
 #endif

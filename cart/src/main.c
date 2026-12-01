@@ -987,7 +987,11 @@ int main(void)
             machine_run_partial(target);
             emu_us = TIMER_US() - t0;
         }
-        hiscore_frame(machine_ram());                    /* restore once, then save a changed table */
+        {
+            uint32_t top;
+            if (hiscore_frame(machine_ram(), &top))          /* restore once, then save a changed table */
+                machine_set_high_score(top);                 /* the score chip keeps its own high score */
+        }
         LED(60, 60, 0);                                  /* yellow: sound and drawing */
 #ifdef SOUND_JACK
         if (jack_running) { if (jack_pump()) perf.jack_short++; }

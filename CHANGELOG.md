@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 (2026-11-30)
+
+- HI-SCORE in the panel now stays the saved table's 1ST. The arcade board's score chip keeps the high score
+  itself and always started at 20000; the table restored from the card never reached it, so after a restart
+  HI-SCORE followed any game that passed 20000, even one below the saved best.
+
 ## 1.0.0 (2026-11-29)
 
 The first release: Bosconian's arcade program on the Vectrex, for the UVMC2 cartridge.

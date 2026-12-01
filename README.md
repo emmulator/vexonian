@@ -10,7 +10,7 @@ own video state each frame.
 
 Photographs of a Vectrex screen.
 
-**Version 1.0.0.** Runs at the Vectrex's 50 Hz and the arcade's full speed, with the arcade's sound through the
+**Version 1.0.1.** Runs at the Vectrex's 50 Hz and the arcade's full speed, with the arcade's sound through the
 cartridge's audio jack or the Vectrex's own speaker.
 
 **You supply the arcade ROMs.** None are included, here or in any release. See [ROMs](#roms-bring-your-own).

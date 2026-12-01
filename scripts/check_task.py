@@ -1627,6 +1627,31 @@ def task29():
             got = open(os.path.join(d, ".conf", "VEXONIAN.HI"), "rb").read()
             check(got == want, "save: the file holds VEX 50000, TUV 45000, DEF 30000, GHI 25000, JKL 21000" +
                   ("" if got == want else f" (got {got.hex()})"))
+        # the score chip gets the restored 1ST too: a game that beats it moves HI-SCORE (console 2026-11-30: the
+        # chip kept the ROM's 20000, so HI-SCORE followed the player from 20000 on and no longer matched 1ST)
+        d = sdir("chip", _hs_file([("VEX", 500), ("ABC", 400), ("DEF", 300), ("GHI", 200), ("JKL", 100)]))
+        script = os.path.join(td, "chip.script")
+        with open(script, "w") as f:
+            f.write("1500 4 0 0\n1512 0 0 0\n1600 8 0 0\n1612 0 0 0\n")       # coin (button 3), start (button 4)
+            steer = [(0, 100), (100, 0), (0, -100), (-100, 0), (100, 100), (-100, -100)]
+            for k, fr in enumerate(range(1900, 4500, 8)):
+                x, y = steer[(fr // 400) % len(steer)]
+                f.write(f"{fr} {k & 1} {x} {y}\n")
+        env = dict(os.environ, SIM_SD_DIR=d, SIM_VDUMP=os.path.join(td, "chip.vdump"))
+        env.pop("SIM_POKE", None); env.pop("SIM_POKE_AT", None)
+        r = subprocess.run([sim, ROMZIP, "4500", script], cwd=os.path.join(REPO, "cart"), env=env, capture_output=True, text=True, timeout=1800)
+        if check(r.returncode == 0 and "ok:" in r.stdout, "cart_sim runs a scripted game over a restored table (1ST 500)"):
+            import hud as H
+            vis = H.visible_colours()
+            def prow(v, row):
+                return "".join((H.tile_char(c) or " ") if vis[col] else " " for c, col in (H.panel(v, row, k) for k in range(8))).strip()
+            seen = [(f["frame"], prow(f["vram"], 3), prow(f["vram"], 5)) for f in H.read_frames(env["SIM_VDUMP"])]
+            before = [x for x in seen if 1200 <= x[0] < 1500]
+            beat = [x for x in seen if x[2].isdigit() and int(x[2]) > 500]
+            check(before and all(x[1] == "500" for x in before), "chip: HI-SCORE 500 before the game")
+            check(beat and all(x[1] == x[2] for x in beat),
+                  f"chip: once the score passes 500, HI-SCORE shows the score ({len(beat)} dumps; first mismatch "
+                  f"{next((x for x in beat if x[1] != x[2]), None)})")
         # no file
         d = sdir("none")
         ok, scr = run(d, 2100)

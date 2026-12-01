@@ -109,7 +109,7 @@ static void hi_from_bcd(uint8_t *ram, const uint8_t *bcd)
     }
 }
 
-void hiscore_frame(uint8_t *ram)
+int hiscore_frame(uint8_t *ram, uint32_t *top_bcd)
 {
     uint8_t cur[30];
 
@@ -118,11 +118,11 @@ void hiscore_frame(uint8_t *ram)
         uint32_t n;
         unsigned k;
 
-        if (!at_defaults(ram)) return;
+        if (!at_defaults(ram)) return 0;
         restored = 1;
         table_read(ram, last);
         n = hiscore_file_read(buf, FILE_LEN);
-        if (!file_valid(buf, n)) return;          /* missing, short or bad: leave it alone */
+        if (!file_valid(buf, n)) return 0;        /* missing, short or bad: leave it alone */
         for (k = 0; k < 5; k++) {
             memcpy(ram + OFF_NAMES + 3 * k, buf + 4 + 6 * k, 3);
             ram[score_off[k]] = 0x00;
@@ -130,20 +130,21 @@ void hiscore_frame(uint8_t *ram)
         }
         hi_from_bcd(ram, buf + 4 + 3);            /* 1ST is the HI-SCORE */
         table_read(ram, last);
-        return;
+        *top_bcd = ((uint32_t)buf[7] << 16) | ((uint32_t)buf[8] << 8) | buf[9];
+        return 1;
     }
 
     table_read(ram, cur);
     if (memcmp(cur, last, sizeof cur) == 0) {
         stable = 0;
-        return;
+        return 0;
     }
     if (stable == 0 || memcmp(cur, pending, sizeof cur) != 0) {
         memcpy(pending, cur, sizeof cur);
         stable = 1;
-        return;
+        return 0;
     }
-    if (++stable < STABLE_FRAMES) return;
+    if (++stable < STABLE_FRAMES) return 0;
     {
         uint8_t buf[FILE_LEN];
         file_build(buf, pending);
@@ -154,4 +155,5 @@ void hiscore_frame(uint8_t *ram)
             stable = 0;                           /* try again after another 250 stable frames */
         }
     }
+    return 0;
 }
