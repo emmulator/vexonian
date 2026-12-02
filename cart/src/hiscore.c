@@ -109,6 +109,8 @@ static void hi_from_bcd(uint8_t *ram, const uint8_t *bcd)
     }
 }
 
+int hiscore_ready(void) { return restored; }
+
 int hiscore_frame(uint8_t *ram, uint32_t *top_bcd)
 {
     uint8_t cur[30];

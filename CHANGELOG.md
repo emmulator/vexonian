@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0 (2026-12-01)
+
+- The arcade board's start-up test (about 19 seconds of RAM and ROM checks, which looked like a crash) now runs
+  behind the title, controls and credits pages. When it is done the board waits, so button 4 always shows the
+  attract mode from its beginning. Button 4 before that shows INITIALIZING: PLEASE WAIT until it is ready.
+  Above the message the player's fighter and a spy ship chase each other round a station, so the wait has
+  something moving in it.
+- Stations no longer hop at the edge of the screen. While a station scrolls in, the arcade has drawn only the
+  near half of its core for a few frames; that half was taken for the other one, which put the whole station one
+  tile (8 arcade pixels) out of place until the rest appeared.
+- A station nearly gone past an edge no longer jumps to the opposite edge. With only half-hidden tiles left
+  on screen, neither side counted as holding it and it was drawn on the far one. Partly visible tiles now
+  count, and a station with nothing on screen is not drawn.
+
 ## 1.0.1 (2026-11-30)
 
 - HI-SCORE in the panel now stays the saved table's 1ST. The arcade board's score chip keeps the high score

@@ -161,7 +161,7 @@ def station_wrap(v, r0, c0, cx, cy, facing="vertical"):
                 if visible_tile(v, k) and (a, b) in table.get(v[0x400 + k], ()):
                     x = cx + dx - ox + (b - cb) * 8
                     y = cy + dy - oy + (a - ca) * 8
-                    n += 0 <= x and x + 8 <= 224 and 0 <= y and y + 8 <= 224
+                    n += -8 < x < 224 and -8 < y < 224   # partly on the field counts (see render.c)
         return n
     best = (count(0, 0), 0, 0)
     for dx in (-256, 0, 256):
@@ -170,6 +170,16 @@ def station_wrap(v, r0, c0, cx, cy, facing="vertical"):
             if n > best[0]:
                 best = (n, dx, dy)
     return cx + best[1], cy + best[2], best[0]
+
+
+def written(v, r, c):
+    """a tilemap cell the game has drawn something in. A core tile seen alone is the half that is written: while a
+    station comes in over an edge the game has drawn only the near rows, and both halves of the core carry the same
+    code at rest. Taking it for the first half put the anchor one tile out for a few frames (console video
+    2026-12-01: the station hopped 8 px at the edge and back). The cells diagonal to the core say which half it
+    is: the block has visible tiles there on the rows just outside the core (the hub, which stays when a pod is shot)
+    and an unwritten row has none: blanks, or stale codes 0-3 in a colour that does not show."""
+    return visible_tile(v, (r % 32) * 32 + c % 32)
 
 
 def on_field(x, y, margin=40):
@@ -192,6 +202,11 @@ def find_stations(v):
         if v[0x400 + ((r - 1) % 32) * 32 + cc] in DOOR_TILES:   # lower half of the core: use the upper tile
             continue
         r0, c0 = (r - 3) % 32, (cc - 4) % 32
+        # alone, with the block's tiles below it and none above: the lower half (see written())
+        if v[0x400 + ((r + 1) % 32) * 32 + cc] not in DOOR_TILES and \
+                (written(v, r + 1, cc - 1) or written(v, r + 1, cc + 1)) and \
+                not written(v, r - 1, cc - 1) and not written(v, r - 1, cc + 1):
+            r0 = (r - 4) % 32
         if (r0, c0) in done:
             continue
         done.add((r0, c0))
@@ -227,7 +242,13 @@ def find_stations(v):
         r, cc = divmod(i, 32)
         if v[0x400 + r * 32 + (cc - 1) % 32] in H_CORE_TILES:   # right half of the core: use the left tile
             continue
-        st = ((r - 4) % 32, (cc - 3) % 32, H_DOOR_TILES[c], True, "horizontal")
+        r0, c0 = (r - 4) % 32, (cc - 3) % 32
+        # alone, with the block's tiles to its right and none to its left: the right half
+        if v[0x400 + r * 32 + (cc + 1) % 32] not in H_CORE_TILES and \
+                (written(v, r - 1, cc + 1) or written(v, r + 1, cc + 1)) and \
+                not written(v, r - 1, cc - 1) and not written(v, r + 1, cc - 1):
+            c0 = (cc - 4) % 32
+        st = (r0, c0, H_DOOR_TILES[c], True, "horizontal")
         if not any(overlap(st, x) for x in out):
             out.append(st)
     voted(H_TILE_OFFSETS, set(H_VOTE_CODES), "horizontal")
@@ -325,9 +346,10 @@ def scene(d, D):
         # apart, use the one that puts more of its written (visible) block tiles on the field: a core in the
         # hidden margin belongs to a station on the right edge if its left tiles are there, else to the left.
         cx, cy, shown = station_wrap(v, r0, c0, cx, cy, facing)
-        # A voted station with none of its tiles on the field is not on the arcade's screen: its tiles are left over
-        # in the hidden 32-px margin, and drawing it put a whole station on the wrong edge (console, 2026-11-26).
-        if not from_core and shown == 0:
+        # A station with none of its tiles on the field is not on the arcade's screen: its tiles are left over
+        # in the hidden 32-px margin, or wholly past the edge, and drawing it put a station on the wrong edge
+        # (console, 2026-11-26 and 2026-12-01).
+        if shown == 0:
             continue
         if not on_field(cx, cy, 48):
             continue

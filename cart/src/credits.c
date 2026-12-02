@@ -64,7 +64,8 @@ static const uint8_t extra_open[]  = { 1, 3, 6,  2, 2, 5,  2, 2, 1,  2, 3, 0 };
 static const uint8_t extra_close[] = { 1, 1, 6,  2, 2, 5,  2, 2, 1,  2, 1, 0 };
 
 /* a character's strokes and their length in bytes (0: none) */
-static const uint8_t *glyph_data(int ch, int *len)
+/* (noinline below: one copy of each helper. The pages are not hot and the cartridge has under 2 KB of RAM to spare) */
+__attribute__((noinline)) static const uint8_t *glyph_data(int ch, int *len)
 {
     int idx = ch - UVM2_FONT_FIRST;
     int n = (int)(sizeof(uvm2_font_offset) / sizeof(uvm2_font_offset[0]));
@@ -78,7 +79,7 @@ static const uint8_t *glyph_data(int ch, int *len)
 }
 
 /* one glyph at cell top-left (x, y) in 1/16 pixel, scaled by (sx, sy) px per font unit */
-static void glyph(struct emit_ctx *c, int ch, int32_t x, int32_t y, int sx, int sy, uint8_t bright)
+__attribute__((noinline)) static void glyph(struct emit_ctx *c, int ch, int32_t x, int32_t y, int sx, int sy, uint8_t bright)
 {
     int len, k;
     const uint8_t *d = glyph_data(ch, &len);
@@ -103,7 +104,7 @@ static void glyph(struct emit_ctx *c, int ch, int32_t x, int32_t y, int sx, int 
 }
 
 /* font-unit bounding box of every point of a line (the points hud.c's glyph() walks) */
-static void line_metrics(const char *s, int *minx, int *maxx, int *miny, int *maxy)
+__attribute__((noinline)) static void line_metrics(const char *s, int *minx, int *maxx, int *miny, int *maxy)
 {
     int i, any = 0;
 
@@ -229,5 +230,24 @@ int credits_frame(int t, vex_stroke_fn out, void *user)
         for (k = 0; k < n; k++)
             glyph(&c, (unsigned char)s[k], x0 + k * ADV_UNITS * FIX, FOOTER_BASE - GLYPH_TOP * FIX, 1, 1, BRIGHT_TEXT);
     }
+    return c.count;
+}
+
+int credits_message(const char *s, int row, vex_stroke_fn out, void *user)
+{
+    struct emit_ctx c;
+    int n = 0, minx, maxx, miny, maxy, k;
+    int32_t x0, span;
+
+    c.out = out;
+    c.user = user;
+    c.count = 0;
+    while (s[n] != '\0')
+        n++;
+    line_metrics(s, &minx, &maxx, &miny, &maxy);
+    span = ((n - 1) * ADV_UNITS + (maxx - minx)) * FIX;
+    x0 = CANVAS_CX - (GLYPH_LEFT + minx) * FIX - span / 2;
+    for (k = 0; k < n; k++)
+        glyph(&c, (unsigned char)s[k], x0 + k * ADV_UNITS * FIX, (row - GLYPH_TOP) * FIX, 1, 1, BRIGHT_TEXT);
     return c.count;
 }

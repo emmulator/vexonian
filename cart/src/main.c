@@ -373,7 +373,7 @@ static void num(char *p, uint32_t v)
 }
 
 /* ---- text, for the error screen: the kit's 4x6 stroke font, device units -------------------- */
-static void text(int32_t x, int32_t y, const char *s, int32_t unit)
+__attribute__((noinline, noclone, optimize("Os"))) static void text(int32_t x, int32_t y, const char *s, int32_t unit)
 {
     for (; *s; s++, x += 6 * unit) {
         int c = *s >= 'a' && *s <= 'z' ? *s - 32 : *s;
@@ -790,6 +790,68 @@ static void panel_text(void) { render_hud_text(&frame, put, 0); }
 static void field_text(void) { render_hud_field(&frame, put, 0); }
 #endif
 
+#ifndef NO_PI
+/* One arcade frame of the board's start-up test, run behind the title pages: everything the main loop does for a
+ * frame except making sound and drawing. The sound chips' models still get their commands and the starfield its
+ * frame, so their state is the same as if the test had been watched. */
+#define BOOT_MAX_FRAMES 1500u            /* the test ends near arcade frame 1140; never wait past this */
+/* The wait screen's moving picture: a station with the player's fighter and a spy ship circling it on opposite
+ * sides, each turned the way it flies, drawn by the game's own renderer from a frame that holds nothing else.
+ * 96 places round the circle, one every two frames (3.8 s a lap); radius 56 about the page's centre (112, 140),
+ * clear of the station (72 x 64) and inside the rows a sideways screen shows (28 to 252), with the message below
+ * at row CHASE_TEXT_ROW. Both ships are drawn pointing up at frame 0 and turn anticlockwise from there (the
+ * fighter 45 degrees a frame, the spy ship 15); the flips give the other quarters. */
+#define CHASE_TEXT_ROW 222
+static const int8_t chase_sin[25] = {
+    0, 4, 7, 11, 14, 18, 21, 25, 28, 31, 34, 37, 40, 42, 44, 47, 48, 50, 52, 53, 54, 55, 56, 56, 56 };
+
+__attribute__((cold, noinline, optimize("Os"))) static void chase_frame(unsigned t)
+{
+    memset(&frame, 0, sizeof frame);
+    for (unsigned i = 0; i < 2; i++) {
+        unsigned k = (t / 2 + i * 48) % 96, q = k / 24, r = k % 24;
+        unsigned hq = (q + 1) & 3, f = (hq & 1) ? 24 - r : r;      /* heading: a quarter turn on from the place */
+        int sn = chase_sin[r], cs = chase_sin[24 - r];
+        int x = (q & 1) ? cs : sn, y = (q & 1) ? sn : -cs;
+        struct vex_sprite *sp = &frame.spr[i];
+
+        if (q & 2) { x = -x; y = -y; }
+        sp->x = (int16_t)(112 - 8 + x);
+        sp->y = (int16_t)(140 + 8 + y);
+        sp->color = 1;
+        sp->flipx = hq < 2;
+        sp->flipy = hq == 1 || hq == 2;
+        sp->code = (uint8_t)(i ? 32 + (f + 2) / 4 : 2 * ((f + 6) / 12));
+    }
+    render_scene(&frame, put_portrait, 0);
+    render_station(112, 140, put_portrait, 0);
+}
+
+__attribute__((cold, noinline, optimize("Os"))) static void boot_step(void)   /* cold: the SRAM has ~2 KB to spare */
+{
+    uint32_t top;
+
+    machine_run_frame(0xFF, 0xFF);
+#ifdef SOUND_JACK
+    if (jack_running) {
+        if (sound54_ok) sound54_frame(&s54, mach.noise, mach.noise_n, noise_buf);
+        else noise54_frame(&n54, mach.noise, mach.noise_n, noise_buf);
+        speech52_frame(&s52, mach.speech, mach.speech_n, sbuf);
+    }
+#endif
+    sound_frame();
+#ifdef SOUND_JACK
+    if (jack_running) wsg_frame(&wsg, mach.wsg, wsg_buf);        /* its state only: nothing goes to the jack */
+#endif
+    arcade_frame_done();
+    grab_frame();
+    nstars = starfield_frame(&starfield, mach.starcontrol, mach.starclr,
+                             mach.videolatch[4], mach.videolatch[5], stars, 128);
+    if (hiscore_frame(machine_ram(), &top))
+        machine_set_high_score(top);
+}
+#endif
+
 int main(void)
 {
     v_init();
@@ -855,37 +917,6 @@ int main(void)
     }
 #endif
 
-#ifndef NO_PI
-    /* Vexonian's own title and credits pages (Task 28): 5 s a page, round and round until button 4 starts the
-     * game; button 1 turns to the next page at once. A button held over from the OPTIONS screen is not a new press. */
-    {
-        uint8_t held = currentButtonState;
-        int t = 0, page = 0, pages = credits_page_count();
-
-        for (;;) {
-            uint8_t b, pressed;
-
-            v_WaitRecal();
-            v_readButtons();
-            /* re-zero every 4 ramps, as the radar does: a line of small text has no jump long enough for the
-             * kit's own re-zero, so the beam drifted along it and the letters bobbed (console video 2026-11-27) */
-            uvm2_zero_every = 4;
-            credits_frame(page * CREDITS_PAGE_FRAMES + t, put_credits, NULL);
-            uvm2_zero_every = 0;
-            b = currentButtonState;
-            pressed = (uint8_t)(b & (uint8_t)~held);
-            held = b;
-            if (pressed & 0x08)
-                break;                                   /* button 4: start the game */
-            if ((pressed & 0x01) || ++t >= CREDITS_PAGE_FRAMES) {
-                page = (page + 1) % pages;               /* button 1, or 5 s: the next page */
-                t = 0;
-            }
-        }
-        prev_buttons = currentButtonState;
-    }
-#endif
-
     stage("STARTING Z80S");
     machine_reset(512);
     /* the two wait loops whose skip leaves the shared RAM byte-identical over the attract recording and session 2
@@ -896,12 +927,65 @@ int main(void)
     /* three more wait loops fast-forwarded exactly (machine.c): shared RAM, interrupt counts, 52xx bytes and star
      * registers identical on all five recordings (gate 35); 21% of the play session's cycles, 2026-11-28 */
     machine_ffwd = 7;
-    {   /* is the 1 MHz timer running? (the progress screen after slice 300 depends on it) */
-        uint32_t t = TIMER_US();
-        char b[40]; memcpy(b, "RESET DONE T ", 13); num(b + 13, t % 1000000u);
-        stage(b);
+
+#ifndef NO_PI
+    /* Vexonian's own title and credits pages (Task 28): 5 s a page, round and round until button 4 starts the
+     * game; button 1 turns to the next page at once. A button held over from the OPTIONS screen is not a new press.
+     *
+     * The board's start-up test (about 19 s of RAM and ROM checks before the attract mode) runs behind the pages,
+     * at the arcade's own speed: each Vectrex frame runs the arcade cycles the clock owes, as the main loop does,
+     * and never more than 22 ms' worth, so a frame that ran long does not make the next one longer still (a first
+     * version that used all the time the last frame took stretched the frames to 60 ms and blanked the pages in
+     * the emulator). When it is done the board is held, so the
+     * attract mode starts from its beginning when button 4 comes. Button 4 before that shows a wait message until
+     * it is done (a player took the test for a crash, 2026-12-01). */
+    {
+        uint8_t held = currentButtonState;
+        int t = 0, page = 0, pages = credits_page_count(), ready = 0, go = 0;
+        uint32_t t_prev = TIMER_US();
+        uint64_t boot_target = machine_frame_end() - CYCLES_PER_FRAME;
+
+        for (;;) {
+            uint8_t b, pressed;
+
+            v_WaitRecal();
+            v_readButtons();
+            if (!ready) {
+                uint32_t now = TIMER_US(), dt = now - t_prev;
+
+                t_prev = now;
+                if (dt > 22000u) dt = 22000u;
+                boot_target += (uint64_t)dt * CPU_HZ / 1000000u;
+                while (!ready && machine_frame_end() <= boot_target) {
+                    boot_step();
+                    ready = hiscore_ready() || (uint32_t)mach.frame >= BOOT_MAX_FRAMES;
+                }
+                if (!ready) machine_run_partial(boot_target);
+            }
+            uvm2_zero_every = 4;
+            if (go) { credits_message("INITIALIZING: PLEASE WAIT", CHASE_TEXT_ROW, put_credits, NULL); chase_frame((unsigned)t++); }
+            else credits_frame(page * CREDITS_PAGE_FRAMES + t, put_credits, NULL);
+            uvm2_zero_every = 0;
+            b = currentButtonState;
+            pressed = (uint8_t)(b & (uint8_t)~held);
+            held = b;
+            if (pressed & 0x08)
+                go = 1;                                  /* button 4: start the game, once the test is done */
+            if (go && ready)
+                break;
+            if (go)
+                continue;
+            if ((pressed & 0x01) || ++t >= CREDITS_PAGE_FRAMES) {
+                page = (page + 1) % pages;               /* button 1, or 5 s: the next page */
+                t = 0;
+            }
+        }
+        prev_buttons = currentButtonState;
     }
-    uint64_t target = 0;                         /* arcade cycles owed so far */
+#endif
+
+    /* arcade cycles owed so far: from where the board stands (the start-up test already run behind the pages) */
+    uint64_t target = machine_frame_end() - CYCLES_PER_FRAME;
 #ifdef VEX_STATUS
     machine_progress = progress;
 #endif

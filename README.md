@@ -10,7 +10,7 @@ own video state each frame.
 
 Photographs of a Vectrex screen.
 
-**Version 1.0.1.** Runs at the Vectrex's 50 Hz and the arcade's full speed, with the arcade's sound through the
+**Version 1.1.0.** Runs at the Vectrex's 50 Hz and the arcade's full speed, with the arcade's sound through the
 cartridge's audio jack or the Vectrex's own speaker.
 
 **You supply the arcade ROMs.** None are included, here or in any release. See [ROMs](#roms-bring-your-own).
@@ -102,6 +102,10 @@ as `.roms/bosco1.zip`. The file it writes is ROM data: keep it to yourself.
 
 Before the game, Vexonian shows its title, controls and credits pages: button 1 turns the page, button 4 goes
 on to the game. Then button 3 puts a coin in and button 4 starts.
+
+While those pages are showing, the arcade board runs its start-up test in the background, which takes about 19
+seconds, as it did on the real machine. Press button 4 sooner and the screen says `INITIALIZING: PLEASE WAIT`
+until the board is ready.
 The buttons can be reassigned on the OPTIONS screen (CONTROLS).
 
 The five best scores are saved on the card (`.conf/VEXONIAN.HI`).

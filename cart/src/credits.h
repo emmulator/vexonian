@@ -12,4 +12,8 @@ const char *credits_line(int page, int line);   /* the line's text; NULL after t
 int credits_frame(int t, vex_stroke_fn out, void *user);   /* draws page (t / CREDITS_PAGE_FRAMES) % 8;
                                                               returns the stroke count */
 
+/* one line centred across the page with its baseline on row `row`, in the pages' small text, no footer: returns
+ * the stroke count */
+int credits_message(const char *s, int row, vex_stroke_fn out, void *user);
+
 #endif

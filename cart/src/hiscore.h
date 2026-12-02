@@ -8,6 +8,10 @@
  * score chip (machine_set_high_score), which keeps its own high score. Otherwise 0. */
 int hiscore_frame(uint8_t *ram, uint32_t *top_bcd);
 
+/* 1 once the game has written its ROM defaults (the moment the saved table is restored): the arcade's start-up
+ * test is over and the attract mode is about to begin. main.c runs the test behind the title pages up to here. */
+int hiscore_ready(void);
+
 /* the card side, provided by main.c on the cart and by tools/cart_sim.c on the desktop */
 uint32_t hiscore_file_read(uint8_t *buf, uint32_t max);
 int hiscore_file_write(const uint8_t *buf, uint32_t n);

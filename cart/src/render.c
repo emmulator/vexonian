@@ -76,6 +76,16 @@ static void emit_set(const art_set *s, int32_t ox, int32_t oy,
     }
 }
 
+int render_station(int cx, int cy, vex_stroke_fn out, void *user)
+{
+    const art_station *a = &art_stations[63 * 4];
+    int count = 0;
+
+    emit_set(&a->lines, (int32_t)cx * 16, (int32_t)cy * 16, out, user, &count);
+    emit_set(&a->eye, (int32_t)cx * 16, (int32_t)cy * 16, out, user, &count);
+    return count;
+}
+
 static int visible_tile(const uint8_t *v, int i)
 {
     return v[0x400 + i] != ART_BLANK && (v[0xC00 + i] & 0x3F) != 0;
@@ -118,7 +128,9 @@ static int is_asteroid(int c)
 /* A station is 72 x 64 px; the tile wrap (at 240) is for 8-px tiles. Of the station's copies 256 px apart, use
  * the one that puts more of its written (visible) block tiles on the field (vector_frame.py station_wrap()); only
  * a tile whose code belongs at its place in the block counts, so an asteroid in the box can't outvote the station.
- * Returns how many of them are on the field there. */
+ * A tile partly on the field counts: with only whole tiles, a station down to its last half-hidden tiles scored
+ * 0 at every copy and was drawn at the far edge (console 2026-12-01). Returns how many are on the field there;
+ * 0 means nothing of it shows and it is not drawn. */
 static int tile_fits(int c, int a, int b)
 {
     uint16_t off = art_station_offsets[c].off;
@@ -143,6 +155,17 @@ static int h_tile_fits(int c, int a, int b)
 
 #define MAX_STATIONS 128
 
+/* A core tile seen alone is the half that is written: while a station comes in over an edge the game has drawn
+ * only the near rows, and both halves of the core carry the same code at rest. Taking it for the first half put
+ * the anchor one tile out for a few frames, and the station hopped 8 px at the edge and back (console video
+ * 2026-12-01). The cells diagonal to the core say which half it is: the block has visible tiles there on the rows
+ * just outside the core (the hub, which stays when a pod is shot) and an unwritten row has none: blanks, or stale
+ * codes 0-3 in a colour that does not show. */
+static int written(const uint8_t *v, int r, int c)
+{
+    return visible_tile(v, (r & 31) * 32 + (c & 31));
+}
+
 static int station_wrap(const uint8_t *v, int r0, int c0, int *cx, int *cy, int horiz)
 {
     int bn = -1, bdx = 0, bdy = 0, dx, dy, a, b;
@@ -163,7 +186,7 @@ static int station_wrap(const uint8_t *v, int r0, int c0, int *cx, int *cy, int 
                     int x = *cx + dx - ox + (b - cb) * 8;
                     int y = *cy + dy - oy + (a - ca) * 8;
 
-                    if (visible_tile(v, k) && x >= 0 && x + 8 <= FIELD_PX && y >= 0 && y + 8 <= FIELD_PX &&
+                    if (visible_tile(v, k) && x > -8 && x < FIELD_PX && y > -8 && y < FIELD_PX &&
                         (horiz ? h_tile_fits(v[0x400 + k], a, b) : tile_fits(v[0x400 + k], a, b)))
                         n++;
                 }
@@ -305,7 +328,6 @@ int render_scene(const struct vex_frame *f, vex_stroke_fn out, void *user)
         static int16_t anchor[MAX_STATIONS];    /* cores then accepted voted anchors, in acceptance order */
         static int8_t anchor_door[MAX_STATIONS];
         static int8_t anchor_h[MAX_STATIONS];   /* facing: 0 vertical, 1 horizontal */
-        static int8_t anchor_core[MAX_STATIONS];/* found from its core tiles, not by votes */
         int nstations = 0, ncand = 0, j;
         uint32_t seen[32] = { 0 };      /* 1024 bits, core anchor dedupe */
 
@@ -322,6 +344,11 @@ int render_scene(const struct vex_frame *f, vex_stroke_fn out, void *user)
                 continue;  /* lower half of the core: use the upper tile */
             r0 = (r - 3) & 31;
             c0 = (cc - 4) & 31;
+            /* alone, with the block's tiles below it and none above: the lower half (see written()) */
+            if (art_door_stage[v[0x400 + (((r + 1) & 31) * 32 + cc)]] < 0 &&
+                (written(v, r + 1, cc - 1) || written(v, r + 1, cc + 1)) &&
+                !written(v, r - 1, cc - 1) && !written(v, r - 1, cc + 1))
+                r0 = (r - 4) & 31;
             idx = r0 * 32 + c0;
             if (seen[idx >> 5] & (1u << (idx & 31)))
                 continue;
@@ -331,7 +358,6 @@ int render_scene(const struct vex_frame *f, vex_stroke_fn out, void *user)
             anchor[nstations] = (int16_t)idx;
             anchor_door[nstations] = (int8_t)door;
             anchor_h[nstations] = 0;
-            anchor_core[nstations] = 1;
             nstations++;
         }
 
@@ -392,7 +418,6 @@ int render_scene(const struct vex_frame *f, vex_stroke_fn out, void *user)
             anchor[nstations] = (int16_t)a;
             anchor_door[nstations] = 0;
             anchor_h[nstations] = 0;
-            anchor_core[nstations] = 0;
             nstations++;
         }
 
@@ -409,6 +434,11 @@ int render_scene(const struct vex_frame *f, vex_stroke_fn out, void *user)
                 continue;  /* right half of the core: use the left tile */
             r0 = (r - 4) & 31;
             c0 = (cc - 3) & 31;
+            /* alone, with the block's tiles to its right and none to its left: the right half */
+            if (!art_h_core[v[0x400 + r * 32 + ((cc + 1) & 31)]] &&
+                (written(v, r - 1, cc + 1) || written(v, r + 1, cc + 1)) &&
+                !written(v, r - 1, cc - 1) && !written(v, r + 1, cc - 1))
+                c0 = (cc - 4) & 31;
             for (j = 0; j < nstations; j++) {
                 if (blocks_overlap(r0, c0, 1, anchor[j] / 32, anchor[j] % 32, anchor_h[j])) {
                     ok = 0;
@@ -422,7 +452,6 @@ int render_scene(const struct vex_frame *f, vex_stroke_fn out, void *user)
             anchor[nstations] = (int16_t)(r0 * 32 + c0);
             anchor_door[nstations] = (int8_t)(art_h_core[c] - 1);   /* art_h_core = door stage + 1 */
             anchor_h[nstations] = 1;
-            anchor_core[nstations] = 1;
             nstations++;
         }
 
@@ -484,7 +513,6 @@ int render_scene(const struct vex_frame *f, vex_stroke_fn out, void *user)
             anchor[nstations] = (int16_t)a;
             anchor_door[nstations] = 0;
             anchor_h[nstations] = 1;
-            anchor_core[nstations] = 0;
             nstations++;
         }
 
@@ -554,8 +582,8 @@ int render_scene(const struct vex_frame *f, vex_stroke_fn out, void *user)
                 cx = x + 4;
                 cy = y + 8;
             }
-            /* a voted station with none of its tiles on the field is left over in the hidden margin: not shown */
-            if (station_wrap(v, r0, c0, &cx, &cy, horiz) == 0 && !anchor_core[j])
+            /* none of its tiles on the field: left over in the hidden margin, or wholly past the edge: not shown */
+            if (station_wrap(v, r0, c0, &cx, &cy, horiz) == 0)
                 continue;
             if (!on_field(cx, cy, 48))
                 continue;
