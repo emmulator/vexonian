@@ -107,11 +107,24 @@ console (Zero 2, REFRESH 50):
 | `RP 000 ID 000` | `replays`, `idle_frames` | 0, 0 |
 | `CL 000` | largest `ramps_clamped` | 0 |
 
-The game hands over frames evenly and no ramp starts under the clamp. What stands out is that a replay takes
-19.5 ms of the 20 ms period whatever is drawn (the SDK's reports from the game showed `exec 19599 input 399`,
-with 76 to 81 overruns in the first 600 frames and 319 by frame 1304), so a pass has almost no room and overruns
-often, in the game as well as here. Whether those overruns are what moves the picture is not shown: the game
-overruns too and looks clean, but its scene is always moving, where the wait screen's station stands still.
+The same build at REFRESH MAX, and one with the refresh forced to 40 Hz (`VEX_WAIT_TEST=8`):
+
+| run | `EX` (replay) | `DT` (game frame) | `OV` | station |
+|---|---|---|---|---|
+| 50 Hz | 19.5 to 19.6 ms | 19.8 to 20.1 ms | 20 | unsteady |
+| MAX | 15.8 to 16.8 ms | about 16.1 ms | 0 | unsteady |
+| 40 Hz | 24.5 to 24.6 ms | 24.5 to 26.0 ms | 24 | unsteady |
+
+`RP`, `ID` and `CL` were 0 in all three. Two separate things follow.
+
+**The replay is stretched to half a millisecond short of the period, and overruns about once a second.** The
+picture needs about 16 ms; at 50 Hz a replay takes 19.5 ms and at 40 Hz 24.5 ms, so a longer period does not
+give it more room. The SDK's reports from the game showed the same (`exec 19599 input 399`, 76 to 81 overruns in
+the first 600 frames, 319 by frame 1304).
+
+**The overruns are not what moves the picture.** At MAX there are none and the station is as unsteady as at 50
+and 40 Hz. The game hands over frames evenly, the list is the same every frame and no ramp starts under the
+clamp; the cause of the unsteady picture is still not known.
 
 ### 2. One run that drew very slowly
 

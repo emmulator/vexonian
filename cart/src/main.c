@@ -817,11 +817,11 @@ static void field_text(void) { render_hud_field(&frame, put, 0); }
  * VEX_WAIT_TEST=7 (PiTrex only: it does not fit the cart's SRAM): three lines of numbers, times in 0.1 ms.
  * "DT min max" the game's frame period; "EX min max OV n" core 1's time to replay a list and its overruns;
  * "RP n ID n CL n" uvm2_stats.replays, idle_frames and the largest ramps_clamped, all counted from the wait's
- * tenth frame. */
+ * tenth frame. VEX_WAIT_TEST=8: the same at a refresh forced to 40 Hz, whatever OPTIONS says. */
 #ifndef VEX_WAIT_TEST
 #define VEX_WAIT_TEST 0
 #endif
-#if VEX_WAIT_TEST == 7
+#if VEX_WAIT_TEST >= 7
 #include "uvm2_bus.h"
 static char wt_l1[] = "DT 000 000", wt_l2[] = "EX 000 000 OV 000", wt_l3[] = "RP 000 ID 000 CL 000";
 static void wt_put(char *d, uint32_t v) { if (v > 999) v = 999; d[0] = (char)('0' + v / 100); d[1] = (char)('0' + v / 10 % 10); d[2] = (char)('0' + v % 10); }
@@ -927,6 +927,9 @@ int main(void)
     starfield_reset(&starfield);
 #ifndef NO_PI
     uvm2_set_refresh((unsigned)uvm2_setting_hz);   /* the build's 50 Hz unless OPTIONS changed it (0 = MAX) */
+#if VEX_WAIT_TEST == 8
+    uvm2_set_refresh(40);
+#endif
 #else
     uvm2_set_refresh(VEX_HZ);
 #endif
