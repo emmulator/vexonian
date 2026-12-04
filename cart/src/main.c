@@ -64,6 +64,9 @@ extern void     v_writePSG(uint8_t reg, uint8_t val);
 /* RP2350 TIMER0 TIMERAWL, the 1 MHz timer (as the kit's aae_perf.h and the P0-7b bench read it) */
 #ifdef NO_PI
 #define TIMER_US() 0u                            /* desktop harness (tools/cart_sim.c) */
+#elif defined(UVM2_PITREX)
+extern uint32_t uvm2_now_us(void);               /* a PiTrex (Raspberry Pi): the SDK's microsecond clock */
+#define TIMER_US() uvm2_now_us()
 #else
 #define TIMER_US() (*(volatile uint32_t *)0x400B0028u)
 #endif
@@ -190,6 +193,7 @@ static uint32_t frame_cycles(void)
 #define LAND_W16        (280 * 16)
 #define LAND_H16        (224 * 16)
 #define DEV_PER_16TH    8
+#define VEX_DRONE_P2P   6500                    /* PiTrex: a tone-generator frame quieter than this is the drone */
 #define JOY_THRESHOLD   40                      /* of +-127: the stick counts as pushed past this */
 #define PULSE_FRAMES    6                       /* arcade frames a coin or start input is held */
 
@@ -725,7 +729,12 @@ static void panel_text(void)
  * render_hud_field into hash_put (our code is cheap, the kit's building is not). field_zero_every: the text's
  * re-zero interval, tunable live (the credit screen is over the 50 Hz beam budget at 16: 38,500 cycles). */
 #define FIELD_CACHE_CMDS 16384u
+#ifdef UVM2_PITREX
+static uint32_t field_cache_mem[FIELD_CACHE_CMDS / 128u * 96u];   /* a Pi has the memory: an ordinary array */
+#define FIELD_CACHE field_cache_mem
+#else
 #define FIELD_CACHE ((uint32_t *)0x15100000u)          /* PSRAM +1 MB, uncached: no one else uses it */
+#endif
 #define FIELD_MIN_STROKES 24                            /* fewer: drawn live, not worth two re-zeros */
 static uint32_t field_n, field_key, field_strokes, fh, fh_n;
 static int field_ok;
@@ -823,8 +832,8 @@ __attribute__((cold, noinline, optimize("Os"))) static void chase_frame(unsigned
         sp->flipy = hq == 1 || hq == 2;
         sp->code = (uint8_t)(i ? 32 + (f + 2) / 4 : 2 * ((f + 6) / 12));
     }
+    render_station(112, 140, put_portrait, 0);      /* first: it is at the centre, where the beam starts */
     render_scene(&frame, put_portrait, 0);
-    render_station(112, 140, put_portrait, 0);
 }
 
 __attribute__((cold, noinline, optimize("Os"))) static void boot_step(void)   /* cold: the SRAM has ~2 KB to spare */
@@ -880,7 +889,9 @@ int main(void)
 #ifdef SOUND_JACK
     /* one image for both sound paths: OPTIONS' SOUND JACK (0, the kit's default) runs the emulated sound on the
      * cartridge's jack, SOUND VECTREX the AY mapping (ay_map) on the console. Read once, here, as the kit asks. */
-#ifndef NO_PI
+#if defined(VEX_AY_ONLY)
+    int want_jack = 0;                   /* a trial build: the AY mapping on a board whose OPTIONS has no SOUND line */
+#elif !defined(NO_PI)
     int want_jack = uvm2_setting_audio == 0;
 #else
     int want_jack = 1;
@@ -962,9 +973,23 @@ int main(void)
                 }
                 if (!ready) machine_run_partial(boot_target);
             }
-            uvm2_zero_every = 4;
-            if (go) { credits_message("INITIALIZING: PLEASE WAIT", CHASE_TEXT_ROW, put_credits, NULL); chase_frame((unsigned)t++); }
-            else credits_frame(page * CREDITS_PAGE_FRAMES + t, put_credits, NULL);
+            if (go) {
+                /* The picture first, from the centre where the beam starts, with the kit's re-zero by distance
+                 * alone, as the game draws its scene; then the message, after a re-zero of its own. With a
+                 * re-zero by count in the picture (4, then the HUD's 16) a PiTrex drew part of the station or a
+                 * ship in the wrong place for a frame, a few times in the wait (console 2026-12-02/03: without
+                 * the station it was steadier, without the text no different), which the game's scene never
+                 * did. */
+                uvm2_zero_every = 0;
+                chase_frame((unsigned)t++);
+                uvm2_draw_reset();
+                uvm2_draw_invalidate();
+                uvm2_zero_every = 4;
+                credits_message("INITIALIZING: PLEASE WAIT", CHASE_TEXT_ROW, put_credits, NULL);
+            } else {
+                uvm2_zero_every = 4;
+                credits_frame(page * CREDITS_PAGE_FRAMES + t, put_credits, NULL);
+            }
             uvm2_zero_every = 0;
             b = currentButtonState;
             pressed = (uint8_t)(b & (uint8_t)~held);
@@ -1048,6 +1073,21 @@ int main(void)
                 if (jack_running) {
                     uint32_t ts = TIMER_US();
                     wsg_frame(&wsg, mach.wsg, wsg_buf);
+#ifdef UVM2_PITREX
+                    /* A PiTrex plays this mix through the console's 4-bit volume register, and the SDK turns the
+                     * level up to whatever is loudest at the moment. The game's steady background drone (the tone
+                     * generator at about 6,000 peak to peak, against 24,000 for the music) is a quiet bed on the
+                     * jack; here it came out as loud as everything else whenever nothing louder played, and buried
+                     * the effects (console 2026-12-02). A frame of the tone generator that quiet is left out. */
+                    {
+                        int lo = wsg_buf[0], hi = wsg_buf[0];
+                        for (int i = 1; i < WSG_FRAME_SAMPLES; i++) {
+                            if (wsg_buf[i] < lo) lo = wsg_buf[i];
+                            if (wsg_buf[i] > hi) hi = wsg_buf[i];
+                        }
+                        if (hi - lo < VEX_DRONE_P2P) memset(wsg_buf, 0, sizeof wsg_buf);
+                    }
+#endif
                     for (int i = 0; i < WSG_FRAME_SAMPLES; i++)
                         wsg_buf[i] = jack_mix3(wsg_buf[i], noise_buf[i], sbuf[i]);
 #ifdef UVM2_USB_MONITOR

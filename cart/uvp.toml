@@ -1,0 +1,12 @@
+# The Universal Vectrex Package (the UVMC2 SDK's one-file installable format): what goes in its manifest.
+# The package names the romset; it never carries it. The player puts bosco1.zip in roms/ on the card.
+[package]
+id          = "vexonian"
+title       = "Vexonian"
+version     = "1.1.0"
+author      = "John Emmer"
+description = "A vectorized Bosconian"
+menu        = "Namco"
+
+[needs]
+romsets = ["bosco1.zip"]

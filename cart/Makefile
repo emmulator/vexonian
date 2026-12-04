@@ -101,7 +101,13 @@ $(shell mkdir -p $(HERE)/build && printf '#define BUILD_ID "%s"\n' '$(BUILD_ID)'
         rm -f $(HERE)/build/build_id.h.new)
 UVM2_CFLAGS += -I$(HERE)/build
 
-# kit v1.4.19: uvm2.mk also offers a PiTrex build and stops with an error unless a pitrex-baremetal tree is at
-# ~/projects/pitrex-baremetal. Vexonian has no PiTrex target.
+# The PiTrex build (make pitrex, make pitrex PITREX_BOARD=zero1): the kit's pitrex.mk needs Malban's baremetal tree
+# with its libbaremetal built for both boards (PITREX_BM) and GCC 10.3 (PITREX_TOOLCHAIN). Without the tree the
+# kit's include stops with an error, so the PiTrex target is only offered when the tree is there.
+PITREX_BM ?= $(HOME)/projects/pitrex-baremetal
+ifeq ($(wildcard $(PITREX_BM)/pitrex/lib7/libbaremetal.a),)
 UVM2_NO_PITREX = 1
+endif
+# VEX_EXTRA: more defines for a trial build (VEX_AY_ONLY: the Vectrex's own sound chip whatever OPTIONS says)
+UVM2_CFLAGS += $(VEX_EXTRA)
 include $(UVM2_SDK)/uvm2.mk

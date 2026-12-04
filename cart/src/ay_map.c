@@ -26,13 +26,17 @@ static const uint8_t env_b[60] = {
     13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 12,
     12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12
 };
-static const uint8_t env_c[29] = {
-    10, 11, 11, 11, 11, 11, 11, 11, 11, 10, 10, 10, 10, 10,
-    10, 10, 10, 10, 10, 10, 10, 10, 10, 9, 9, 9, 9, 9, 9
+static const uint8_t env_c[26] = {       /* the shot */
+    15, 14, 14, 13, 13, 12, 12, 11, 11, 10, 10, 10, 9, 9, 9, 8, 8, 8, 7, 7, 7, 6, 6, 6, 5, 5
+};
+/* tools/ay_frames.py: SHOT_NOISE: the shot's noise period falls from a hiss to the explosions' rumble, then a
+ * fading tail there. */
+static const uint8_t shot_noise[26] = {
+    3, 4, 5, 7, 8, 11, 14, 18, 24, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31
 };
 
 static const uint8_t *const ENVELOPE[3] = { env_a, env_b, env_c };
-static const uint8_t ENVELOPE_LEN[3] = { 60, 60, 29 };
+static const uint8_t ENVELOPE_LEN[3] = { 60, 60, 26 };
 
 void ay_map_reset(struct ay_map *m)
 {
@@ -99,6 +103,8 @@ void ay_map_frame(struct ay_map *m, const uint8_t *wsg,
     int aud[3];
     uint8_t level[3] = { 0, 0, 0 };
     uint8_t mixer = 0x3F;
+    uint8_t noise_period = NOISE_PERIOD;
+    int boom = 0;
     int reserved;
     int i, ch;
 
@@ -181,6 +187,11 @@ void ay_map_frame(struct ay_map *m, const uint8_t *wsg,
             if (idx < ENVELOPE_LEN[t]) {
                 int best = -1;
 
+                if (t != 2)
+                    boom = 1;
+                else if (!boom)
+                    noise_period = shot_noise[idx];
+
                 for (ch = 0; ch < nch; ch++)
                     if (!taken[ch] && !aud[ch]) {
                         best = ch;
@@ -204,10 +215,12 @@ void ay_map_frame(struct ay_map *m, const uint8_t *wsg,
     }
 
     for (ch = 0; ch < 3; ch++) {
-        regs[ch * 2] = (uint8_t)(m->period[ch] & 0xFF);
-        regs[ch * 2 + 1] = (uint8_t)(m->period[ch] >> 8);
+        uint16_t p = m->period[ch];
+
+        regs[ch * 2] = (uint8_t)(p & 0xFF);
+        regs[ch * 2 + 1] = (uint8_t)(p >> 8);
     }
-    regs[6] = NOISE_PERIOD;
+    regs[6] = noise_period;
     regs[7] = mixer;
     regs[8] = level[0];
     regs[9] = level[1];

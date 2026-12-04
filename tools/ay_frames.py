@@ -90,8 +90,14 @@ NOISE_PERIOD = 31
 ENVELOPE = {   # AY level per frame of the burst
     "A": [11, 13, 15] + [15] * 16 + [14] * 16 + [13] * 14 + [12] * 11,      # 60 frames
     "B": [11, 12, 13] + [13] * 8 + [14] * 8 + [13] * 28 + [12] * 13,        # 60 frames
-    "C": [10] + [11] * 8 + [10] * 14 + [9] * 6,                              # 29 frames (the shot)
+    "C": [15, 14, 14, 13, 13, 12, 12, 11, 11, 10, 10, 10, 9, 9, 9, 8, 8, 8, 7, 7, 7, 6, 6, 6, 5, 5],   # 26 (the shot)
 }
+# The shot is noise alone whose period falls from a hiss to the explosions' rumble over its first ten frames, then
+# a fading tail at that rumble: the arcade's shot sounds as if fired in a tunnel, and this was the player's pick
+# of the candidates rendered for the console's speaker (2026-12-03). Level noise sounded like static, noise gated
+# by a tone whiny and metallic. SHOT_NOISE is the noise period per frame of the shot while no explosion (A, B) is
+# sounding: with one sounding the single noise generator keeps the explosions' period.
+SHOT_NOISE = [3, 4, 5, 7, 8, 11, 14, 18, 24, 31] + [31] * 16
 
 
 def voices(r):
@@ -145,12 +151,18 @@ class AyMap:
             mixer |= 0x04 | 0x20
             level[2] = None
         free = list(chans)
+        noise_period = NOISE_PERIOD
+        boom = False
         for t in "ABC":
             if t not in self.bursts:
                 continue
             i = self.bursts[t]
             env = ENVELOPE[t]
             if i < len(env):
+                if t != "C":
+                    boom = True
+                elif not boom:
+                    noise_period = SHOT_NOISE[i]
                 if free:
                     quiet = [c for c in free if not aud[c]]
                     ch = quiet[0] if quiet else min(free, key=lambda c: (vs[c][1], c))
@@ -162,9 +174,9 @@ class AyMap:
             else:
                 del self.bursts[t]
         r = []
-        for p in self.period:
+        for c, p in enumerate(self.period):
             r += [p & 0xFF, p >> 8]
-        return r + [NOISE_PERIOD, mixer] + level
+        return r + [noise_period, mixer] + level
 
 
 def main(log, out, romzip=None):
