@@ -813,16 +813,45 @@ static void field_text(void) { render_hud_field(&frame, put, 0); }
 #define CHASE_TEXT_ROW 222
 /* VEX_WAIT_TEST=6 (make ... VEX_EXTRA=-DVEX_WAIT_TEST=6), a trial build for docs/pitrex.md: the wait screen shows
  * "LISTS n CMDS nnn" in place of its message, n the number of different command lists the station (which does not
- * move) has produced so far, 9 for more than eight, and nnn the commands in its list. */
+ * move) has produced so far, 9 for more than eight, and nnn the commands in its list.
+ * VEX_WAIT_TEST=7 (PiTrex only: it does not fit the cart's SRAM): three lines of numbers, times in 0.1 ms.
+ * "DT min max" the game's frame period; "EX min max OV n" core 1's time to replay a list and its overruns;
+ * "RP n ID n CL n" uvm2_stats.replays, idle_frames and the largest ramps_clamped, all counted from the wait's
+ * tenth frame. */
 #ifndef VEX_WAIT_TEST
 #define VEX_WAIT_TEST 0
 #endif
-#if VEX_WAIT_TEST == 6
+#if VEX_WAIT_TEST == 7
+#include "uvm2_bus.h"
+static char wt_l1[] = "DT 000 000", wt_l2[] = "EX 000 000 OV 000", wt_l3[] = "RP 000 ID 000 CL 000";
+static void wt_put(char *d, uint32_t v) { if (v > 999) v = 999; d[0] = (char)('0' + v / 100); d[1] = (char)('0' + v / 10 % 10); d[2] = (char)('0' + v % 10); }
+static void wt_measure(void)
+{
+    static uint32_t prev, n, dmin = ~0u, dmax, emin = ~0u, emax, ov0, rp0, id0, cl;
+    uint32_t now = TIMER_US(), dt = now - prev, ex = uvm2_stats.us_exec;
+    prev = now;
+    if (n++ < 10) { ov0 = uvm2_stats.overrun; rp0 = uvm2_stats.replays; id0 = uvm2_stats.idle_frames; return; }
+    if (dt < dmin) dmin = dt;
+    if (dt > dmax) dmax = dt;
+    if (ex < emin) emin = ex;
+    if (ex > emax) emax = ex;
+    if (uvm2_stats.ramps_clamped > cl) cl = uvm2_stats.ramps_clamped;
+    wt_put(wt_l1 + 3, dmin / 100); wt_put(wt_l1 + 7, dmax / 100);
+    wt_put(wt_l2 + 3, emin / 100); wt_put(wt_l2 + 7, emax / 100); wt_put(wt_l2 + 14, uvm2_stats.overrun - ov0);
+    wt_put(wt_l3 + 3, uvm2_stats.replays - rp0); wt_put(wt_l3 + 10, uvm2_stats.idle_frames - id0); wt_put(wt_l3 + 17, cl);
+}
+#define WAIT_MSG wt_l1
+#define WAIT_EXTRA() do { credits_message(wt_l2, 40, put_credits, NULL); \
+                          credits_message(wt_l3, 60, put_credits, NULL); wt_measure(); } while (0)
+#elif VEX_WAIT_TEST == 6
 static uint32_t wt_hash[8], wt_n, wt_cmds;
 static char wt_msg[] = "LISTS 0 CMDS 000";
 #define WAIT_MSG wt_msg
 #else
 #define WAIT_MSG "INITIALIZING: PLEASE WAIT"
+#endif
+#ifndef WAIT_EXTRA
+#define WAIT_EXTRA() do { } while (0)
 #endif
 static const int8_t chase_sin[25] = {
     0, 4, 7, 11, 14, 18, 21, 25, 28, 31, 34, 37, 40, 42, 44, 47, 48, 50, 52, 53, 54, 55, 56, 56, 56 };
@@ -1016,6 +1045,7 @@ int main(void)
                 uvm2_draw_invalidate();
                 uvm2_zero_every = 4;
                 credits_message(WAIT_MSG, CHASE_TEXT_ROW, put_credits, NULL);
+                WAIT_EXTRA();
             } else {
                 uvm2_zero_every = 4;
                 credits_frame(page * CREDITS_PAGE_FRAMES + t, put_credits, NULL);

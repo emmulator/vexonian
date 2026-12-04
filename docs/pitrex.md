@@ -95,6 +95,24 @@ So the game hands over byte-identical commands for the station every frame and t
 from frame to frame: the fault is in the replay, not in what is built. What is still unexplained is why the game's
 own scene, replayed by the same code, looks clean.
 
+**Timing on the wait screen.** A second trial build (`VEX_EXTRA=-DVEX_WAIT_TEST=7`, PiTrex only) shows the game's
+frame period and `uvm2_stats` from core 1 during the wait. Read near the end of one wait, about 17 seconds, on the
+console (Zero 2, REFRESH 50):
+
+| shown | meaning | value |
+|---|---|---|
+| `DT 198 201` | the game's frame period, shortest and longest | 19.8 to 20.1 ms |
+| `EX 195 196` | core 1's time to replay one list (`us_exec`), shortest and longest | 19.5 to 19.6 ms |
+| `OV 020` | `overrun` | 20 |
+| `RP 000 ID 000` | `replays`, `idle_frames` | 0, 0 |
+| `CL 000` | largest `ramps_clamped` | 0 |
+
+The game hands over frames evenly and no ramp starts under the clamp. What stands out is that a replay takes
+19.5 ms of the 20 ms period whatever is drawn (the SDK's reports from the game showed `exec 19599 input 399`,
+with 76 to 81 overruns in the first 600 frames and 319 by frame 1304), so a pass has almost no room and overruns
+often, in the game as well as here. Whether those overruns are what moves the picture is not shown: the game
+overruns too and looks clean, but its scene is always moving, where the wait screen's station stands still.
+
 ### 2. One run that drew very slowly
 
 Once, the AY program drew at a crawl from its first screen on (a few strokes lit at a time, in the SDK's options
