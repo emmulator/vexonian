@@ -73,15 +73,27 @@ What was tried, in order:
 | test: no text | station and ships at 16, no reset, no text | faults as before |
 | test: no reset | everything at 4, no reset between picture and text | perhaps slightly better |
 | this branch | picture at `uvm2_zero_every = 0`, as the game draws its scene; then reset, text at 4 | still unsteady |
+| test: off centre | station and ships moved away from the tube's centre | as before |
+| test: longer frame | a second line of text, for a frame nearer the game's length | as before |
 
 So the faults follow the station and ships and not the text, and no order or re-zero rule tried removed them:
 with the count off (0), which is how the game draws its scene, the wait screen is still unsteady. The game draws
 the same shapes through the same code and looked clean over several games; the credits pages, text only at 4,
 look clean too. A fault looks like the move after a re-zero going wrong for one frame. The cause is not known.
 
-What differs between the wait screen and the game, as candidates: the station sits exactly at the tube's centre,
-where the beam starts; the frame is short (few strokes), where the game's fills the 20 ms; and the arcade board
-is still running its start-up test.
+**The list is the same every frame; what is drawn is not.** A trial build (`VEX_EXTRA=-DVEX_WAIT_TEST=6`) hashes
+the commands the station adds to the list each frame (`uvm2_list_commands()` before and after,
+`uvm2_list_buffer()`) and shows on the wait screen how many different lists it has seen. The station does not
+move and is the first thing in the list, after the frame's start.
+
+| where | shown for the whole wait | picture |
+|---|---|---|
+| UVMC2 build in Vectrex_EMU | `LISTS 1 CMDS 504` | steady |
+| PiTrex, Zero 2, console | `LISTS 1 CMDS 606` | station still unsteady |
+
+So the game hands over byte-identical commands for the station every frame and the PiTrex draws them differently
+from frame to frame: the fault is in the replay, not in what is built. What is still unexplained is why the game's
+own scene, replayed by the same code, looks clean.
 
 ### 2. One run that drew very slowly
 

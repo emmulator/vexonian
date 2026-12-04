@@ -811,6 +811,19 @@ static void field_text(void) { render_hud_field(&frame, put, 0); }
  * at row CHASE_TEXT_ROW. Both ships are drawn pointing up at frame 0 and turn anticlockwise from there (the
  * fighter 45 degrees a frame, the spy ship 15); the flips give the other quarters. */
 #define CHASE_TEXT_ROW 222
+/* VEX_WAIT_TEST=6 (make ... VEX_EXTRA=-DVEX_WAIT_TEST=6), a trial build for docs/pitrex.md: the wait screen shows
+ * "LISTS n CMDS nnn" in place of its message, n the number of different command lists the station (which does not
+ * move) has produced so far, 9 for more than eight, and nnn the commands in its list. */
+#ifndef VEX_WAIT_TEST
+#define VEX_WAIT_TEST 0
+#endif
+#if VEX_WAIT_TEST == 6
+static uint32_t wt_hash[8], wt_n, wt_cmds;
+static char wt_msg[] = "LISTS 0 CMDS 000";
+#define WAIT_MSG wt_msg
+#else
+#define WAIT_MSG "INITIALIZING: PLEASE WAIT"
+#endif
 static const int8_t chase_sin[25] = {
     0, 4, 7, 11, 14, 18, 21, 25, 28, 31, 34, 37, 40, 42, 44, 47, 48, 50, 52, 53, 54, 55, 56, 56, 56 };
 
@@ -832,7 +845,24 @@ __attribute__((cold, noinline, optimize("Os"))) static void chase_frame(unsigned
         sp->flipy = hq == 1 || hq == 2;
         sp->code = (uint8_t)(i ? 32 + (f + 2) / 4 : 2 * ((f + 6) / 12));
     }
+#if VEX_WAIT_TEST == 6
+    {
+        uint32_t a0 = uvm2_list_commands(), h = 2166136261u, n, i;
+        const uint8_t *l;
+        render_station(112, 140, put_portrait, 0);
+        n = uvm2_list_commands() - a0;
+        l = uvm2_list_buffer() + a0 * 3u;
+        for (i = 0; i < n * 3u; i++) h = (h ^ l[i]) * 16777619u;
+        for (i = 0; i < wt_n; i++) if (wt_hash[i] == h) break;
+        if (i == wt_n && wt_n < 8) wt_hash[wt_n++] = h;
+        else if (i == wt_n) wt_n = 9;
+        wt_cmds = n;
+        wt_msg[6] = (char)('0' + (wt_n > 9 ? 9 : wt_n));
+        wt_msg[13] = (char)('0' + n / 100 % 10); wt_msg[14] = (char)('0' + n / 10 % 10); wt_msg[15] = (char)('0' + n % 10);
+    }
+#else
     render_station(112, 140, put_portrait, 0);      /* first: it is at the centre, where the beam starts */
+#endif
     render_scene(&frame, put_portrait, 0);
 }
 
@@ -985,7 +1015,7 @@ int main(void)
                 uvm2_draw_reset();
                 uvm2_draw_invalidate();
                 uvm2_zero_every = 4;
-                credits_message("INITIALIZING: PLEASE WAIT", CHASE_TEXT_ROW, put_credits, NULL);
+                credits_message(WAIT_MSG, CHASE_TEXT_ROW, put_credits, NULL);
             } else {
                 uvm2_zero_every = 4;
                 credits_frame(page * CREDITS_PAGE_FRAMES + t, put_credits, NULL);
